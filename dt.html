@@ -595,6 +595,10 @@ button:disabled, input:disabled { opacity:.5; cursor:not-allowed; }
           <input class="form-input" id="ficha-nombre" readonly>
         </div>
         <div class="form-row">
+          <label class="form-label">Foto / avatar</label>
+          <div style="display:flex;align-items:center;gap:12px"><span id="ficha-av"></span><button type="button" class="seg-btn" onclick="avDtEditar(fichaActual)">📷 Cambiar foto o avatar</button></div>
+        </div>
+        <div class="form-row">
           <label class="form-label">WhatsApp</label>
           <input class="form-input" id="ficha-wa" placeholder="+5491112345678">
         </div>
@@ -1220,6 +1224,7 @@ function setFilter(f, btn) {
 }
 
 async function renderSegList() {
+  if (window.avCargar && !avListo()) avCargar().then(() => renderSegList());
   const sesiones = window._sesiones || [];
   const q = (document.getElementById('seg-search')?.value||'').toLowerCase();
   const vd = viewDate;
@@ -1267,7 +1272,7 @@ async function renderSegList() {
     if (isInactivo) item.style.opacity='0.4';
     item.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center">
-        <span class="sli-name"${isInactivo?' style="text-decoration:line-through"':''}>${s}</span>
+        <span style="display:flex;align-items:center;gap:8px;min-width:0">${avHtml(s, 26)}<span class="sli-name"${isInactivo?' style="text-decoration:line-through"':''}>${s}</span></span>
         ${max>0?`<span style="font-size:10px;font-weight:700;color:${color}">${st.sesMes}/${max}</span>`:''}
       </div>
       <div class="sli-meta">
@@ -1292,6 +1297,7 @@ async function selectSegStudent(nombre) {
 async function renderSegProfile(nombre) {
   const profile = document.getElementById('seg-profile');
   if (!profile) return;
+  await avCargar();
 
   const d = await getAlumnoData(nombre);
   if (!window._sesiones || window._sesiones.length===0) {
@@ -1326,6 +1332,8 @@ async function renderSegProfile(nombre) {
     <!-- HERO -->
     <div class="seg-profile-hero">
       <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
+        <div style="display:flex;align-items:center;gap:14px;min-width:0">
+        <span class="av-edit-wrap" data-n="${escHtml(nombre)}" onclick="avDtEditar(this.dataset.n)" title="Cambiar foto o avatar">${avHtml(nombre, 64)}<span class="av-edit-badge">✎</span></span>
         <div>
           <div class="seg-profile-name">${nombre}</div>
           <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">
@@ -1333,6 +1341,7 @@ async function renderSegProfile(nombre) {
             ${d.fase?`<span style="background:var(--green-bg);color:var(--green);font-size:11px;font-weight:600;padding:2px 10px;border-radius:99px">${escHtml(d.fase)}</span>`:''}
           </div>
           ${d.objetivo?`<div style="margin-top:8px;font-size:12px;color:var(--cel)">🎯 ${escHtml(d.objetivo)}</div>`:''}
+        </div>
         </div>
         <div style="display:flex;gap:6px;flex-shrink:0">
           <button class="seg-btn" onclick="openPlanEditor('${nombre}')" style="background:var(--bg3)">📋 Plan</button>
@@ -1774,6 +1783,7 @@ async function renderTvScreen() {
   document.getElementById('tv-today-label').textContent =
     activos.length > 0 ? `${activos.length} ALUMNO${activos.length>1?'S':''} EN EL BOX` : 'SIN ALUMNOS ACTIVOS AHORA';
 
+  await avCargar();
   const grid = document.getElementById('tv-grid');
   grid.innerHTML = '';
 
@@ -1799,10 +1809,10 @@ async function renderTvScreen() {
     ).join('');
     card.innerHTML = `
       <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:18px">
-        <div>
+        <div style="display:flex;align-items:center;gap:.9em;min-width:0">${avHtml(nombre, '4.2em')}<div>
           <div class="tv-card-nom">${nombre}</div>
           <div class="tv-card-dia">${dia}</div>
-        </div>
+        </div></div>
         <button onclick="tvRemove('${nombre}')" style="padding:6px 12px;background:rgba(245,82,74,.1);border:1px solid rgba(245,82,74,.3);border-radius:8px;color:var(--red);font-size:16px;cursor:pointer;margin-top:6px;flex-shrink:0">✕</button>
       </div>
       <div class="tv-ej-lista">${ejList || '<span style="color:var(--muted);font-size:16px">Sin ejercicios cargados</span>'}</div>
@@ -1929,6 +1939,7 @@ async function loadFicha(nombre) {
   const d = await getAlumnoData(nombre);
   document.getElementById('ficha-form').style.display='block';
   document.getElementById('ficha-nombre').value = nombre;
+  avCargar().then(() => { const f = document.getElementById('ficha-av'); if (f && fichaActual === nombre) f.innerHTML = avHtml(nombre, 56); });
   document.getElementById('ficha-wa').value = d.waNum||'';
   document.getElementById('ficha-fase').value = d.fase||'';
   document.getElementById('ficha-contrato').value = d.contratoFecha||'';
@@ -2384,5 +2395,200 @@ function _tabTick() {
   </div>
 </div>
 
+<!-- ── FOTO DE PERFIL / AVATAR (compartido app + DT) ── -->
+<style>
+.av{display:inline-flex;align-items:center;justify-content:center;border-radius:50%;overflow:hidden;flex-shrink:0;color:#fff;font-weight:700;line-height:1;vertical-align:middle;font-family:Inter,system-ui,sans-serif}
+.av img{width:100%;height:100%;object-fit:cover;display:block}
+.avm-ov{position:fixed;inset:0;z-index:99999;background:rgba(3,8,15,.72);display:flex;align-items:flex-end;justify-content:center;padding:12px}
+@media(min-width:600px){.avm-ov{align-items:center}}
+.avm-box{width:100%;max-width:420px;max-height:92vh;overflow-y:auto;background:#0F1C2E;border:1px solid rgba(20,190,121,.35);border-radius:22px;padding:20px 18px 16px;color:#F0F6FF;font-family:Inter,system-ui,sans-serif;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.avm-tit{font-weight:700;font-size:17px;text-align:center}
+.avm-sub{font-size:12px;color:#7A8FA8;text-align:center;margin-top:2px}
+.avm-prev{display:flex;justify-content:center;margin:16px 0 14px}
+.avm-foto{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:46px;border-radius:14px;border:none;cursor:pointer;font-weight:700;font-size:14px;color:#05261A;background:linear-gradient(180deg,#1BD38C,#12B472)}
+.avm-lbl{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#7A8FA8;margin:16px 0 8px}
+.avm-emojis{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
+.avm-emojis button{aspect-ratio:1;border-radius:12px;border:1px solid rgba(159,200,255,.14);background:#16263D;font-size:22px;cursor:pointer;padding:0}
+.avm-emojis button.on{border-color:#14BE79;box-shadow:0 0 0 2px #14BE79 inset}
+.avm-colores{display:flex;flex-wrap:wrap;gap:8px}
+.avm-colores button{width:32px;height:32px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0}
+.avm-colores button.on{border-color:#fff}
+.avm-acc{display:flex;gap:8px;margin-top:18px}
+.avm-acc button{height:44px;border-radius:12px;font-size:13px;font-weight:600;cursor:pointer;padding:0 14px}
+.avm-q{background:transparent;border:1px solid rgba(245,82,74,.4);color:#F5524A}
+.avm-c{background:transparent;border:1px solid rgba(159,200,255,.18);color:#9FB2C8;margin-left:auto}
+.avm-g{border:none;color:#05261A;background:linear-gradient(180deg,#1BD38C,#12B472);min-width:110px}
+.avm-g:disabled{opacity:.5}
+.avm-msg{font-size:12px;text-align:center;margin-top:10px;min-height:16px;color:#7A8FA8}
+.avm-msg.err{color:#F5524A}
+.av-edit-wrap{position:relative;cursor:pointer;display:inline-block}
+.av-edit-badge{position:absolute;right:-3px;bottom:-3px;width:22px;height:22px;border-radius:50%;background:#14BE79;color:#05261A;font-size:12px;display:flex;align-items:center;justify-content:center;border:2px solid #0F1C2E;font-weight:700}
+</style>
+<script>
+(function(){
+  const BASE = (typeof FB_BASE !== 'undefined' ? FB_BASE : FB_URL) + '/avatares';
+  const KEY  = (typeof FB_KEY !== 'undefined' ? FB_KEY : FB_KEY_P);
+  const EMOJIS = ['🏋️','💪','🏃','🚴','🧗','🏊','🤸','🥊','⛰️','🔥','⚡','🦁','🐺','🦅','🌟','😎'];
+  const COLORES = ['#14BE79','#4FA3FF','#F5A623','#F5524A','#A66BFF','#FF6FB5','#2BC4C4','#5B6B82'];
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  let mapa = null, cargadoEn = 0, promesa = null;
+
+  // Trae todas las fotos/avatares (se guarda 60 s en memoria)
+  window.avCargar = function(forzar) {
+    if (mapa && !forzar && Date.now() - cargadoEn < 60000) return Promise.resolve(mapa);
+    if (promesa) return promesa;
+    promesa = (async () => {
+      const m = {}; let tok = '';
+      try {
+        do {
+          const r = await fetch(BASE + '?pageSize=300&key=' + KEY + (tok ? '&pageToken=' + encodeURIComponent(tok) : ''));
+          if (!r.ok) break;
+          const d = await r.json();
+          (d.documents || []).forEach(doc => {
+            try { const v = JSON.parse(doc.fields.data.stringValue); if (v && v.n) m[v.n] = v; } catch(e) {}
+          });
+          tok = d.nextPageToken || '';
+        } while (tok);
+        mapa = m; cargadoEn = Date.now();
+      } catch(e) { if (!mapa) mapa = {}; }
+      promesa = null;
+      return mapa;
+    })();
+    return promesa;
+  };
+  window.avListo = () => !!mapa;
+
+  function iniciales(n) {
+    const p = String(n || '').trim().split(/\s+/);
+    return ((p[0] || '')[0] || '') + ((p[1] || '')[0] || '');
+  }
+  // Dibuja un avatar a partir de sus datos
+  window.avHtmlData = function(data, nombre, size) {
+    const s = typeof size === 'number' ? size + 'px' : size;
+    const box = `width:${s};height:${s};font-size:calc(${s} * .42)`;
+    data = data || {};
+    if (data.t === 'foto' && data.img) return `<span class="av" style="${box};background:#16263D"><img src="${esc(data.img)}" alt=""></span>`;
+    const bg = data.bg || '#16263D';
+    if (data.t === 'emoji' && data.e) return `<span class="av" style="${box};background:${esc(bg)};font-size:calc(${s} * .56)">${esc(data.e)}</span>`;
+    return `<span class="av" style="${box};background:${esc(bg)}">${esc(iniciales(nombre).toUpperCase())}</span>`;
+  };
+  // Avatar de un alumno; si no tiene, usa el "plan B" que se pase (o sus iniciales)
+  window.avHtml = function(nombre, size, planB) {
+    const d = mapa && mapa[nombre];
+    if (!d) return planB !== undefined ? planB : avHtmlData(null, nombre, size);
+    return avHtmlData(d, nombre, size);
+  };
+  window.avTiene = n => !!(mapa && mapa[n]);
+
+  async function guardar(nombre, data) {
+    const url = BASE + '/' + encodeURIComponent(nombre) + '?key=' + KEY;
+    let r;
+    if (data) {
+      const v = Object.assign({}, data, {n: nombre, ts: Date.now()});
+      r = await fetch(url, {method:'PATCH', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({fields: {data: {stringValue: JSON.stringify(v)}}})});
+      if (r.ok) { mapa = mapa || {}; mapa[nombre] = v; }
+    } else {
+      r = await fetch(url, {method:'DELETE'});
+      if (r.ok && mapa) delete mapa[nombre];
+    }
+    return r.ok;
+  }
+
+  // Achica la foto a 160x160 (recorte cuadrado al centro)
+  function leerFoto(file) {
+    return new Promise((res, rej) => {
+      const fr = new FileReader();
+      fr.onerror = rej;
+      fr.onload = () => {
+        const img = new Image();
+        img.onerror = rej;
+        img.onload = () => {
+          const S = 160, c = document.createElement('canvas');
+          c.width = c.height = S;
+          const m = Math.min(img.width, img.height);
+          c.getContext('2d').drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, S, S);
+          res(c.toDataURL('image/jpeg', 0.78));
+        };
+        img.src = fr.result;
+      };
+      fr.readAsDataURL(file);
+    });
+  }
+
+  // Ventana para elegir foto o avatar
+  window.avAbrirEditor = async function(nombre, alTerminar) {
+    if (!nombre) return;
+    await avCargar();
+    let sel = Object.assign({}, (mapa && mapa[nombre]) || {t: 'ini', bg: COLORES[1]});
+    if (!sel.bg) sel.bg = COLORES[1];
+    const ov = document.createElement('div');
+    ov.className = 'avm-ov';
+    ov.innerHTML = `<div class="avm-box" role="dialog" aria-label="Foto de perfil">
+      <div class="avm-tit">Foto de perfil</div>
+      <div class="avm-sub">${esc(nombre)}</div>
+      <div class="avm-prev"></div>
+      <label class="avm-foto">📷 Subir o sacar una foto<input type="file" accept="image/*" hidden></label>
+      <div class="avm-lbl">O elegí un avatar</div>
+      <div class="avm-emojis">${EMOJIS.map(e => `<button type="button" data-e="${e}">${e}</button>`).join('')}</div>
+      <div class="avm-lbl">Color de fondo</div>
+      <div class="avm-colores">${COLORES.map(c => `<button type="button" data-c="${c}" style="background:${c}" aria-label="Color"></button>`).join('')}</div>
+      <div class="avm-acc">
+        <button type="button" class="avm-q">Quitar</button>
+        <button type="button" class="avm-c">Cancelar</button>
+        <button type="button" class="avm-g">Guardar</button>
+      </div>
+      <div class="avm-msg"></div>
+    </div>`;
+    document.body.appendChild(ov);
+    const $ = q => ov.querySelector(q);
+    const msg = (t, err) => { const m = $('.avm-msg'); m.textContent = t || ''; m.classList.toggle('err', !!err); };
+    const pintar = () => {
+      $('.avm-prev').innerHTML = avHtmlData(sel, nombre, 96);
+      ov.querySelectorAll('.avm-emojis button').forEach(b => b.classList.toggle('on', sel.t === 'emoji' && sel.e === b.dataset.e));
+      ov.querySelectorAll('.avm-colores button').forEach(b => b.classList.toggle('on', sel.t !== 'foto' && sel.bg === b.dataset.c));
+    };
+    const cerrar = () => ov.remove();
+    pintar();
+    ov.addEventListener('click', e => { if (e.target === ov) cerrar(); });
+    $('.avm-c').onclick = cerrar;
+    $('input[type=file]').onchange = async e => {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      msg('Preparando la foto...');
+      try { sel = {t: 'foto', img: await leerFoto(f), bg: sel.bg}; msg(''); pintar(); }
+      catch(err) { msg('No se pudo leer esa foto. Probá con otra.', true); }
+    };
+    ov.querySelectorAll('.avm-emojis button').forEach(b => b.onclick = () => { sel = {t: 'emoji', e: b.dataset.e, bg: sel.bg}; pintar(); });
+    ov.querySelectorAll('.avm-colores button').forEach(b => b.onclick = () => {
+      sel.bg = b.dataset.c;
+      if (sel.t === 'foto') sel = {t: 'ini', bg: sel.bg};
+      pintar();
+    });
+    const accion = async (data) => {
+      const g = $('.avm-g'); g.disabled = true; msg('Guardando...');
+      let ok = false;
+      try { ok = await guardar(nombre, data); } catch(e) {}
+      g.disabled = false;
+      if (!ok) { msg('No se pudo guardar. Revisá la conexión y probá de nuevo.', true); return; }
+      cerrar();
+      if (typeof alTerminar === 'function') alTerminar();
+    };
+    $('.avm-g').onclick = () => accion({t: sel.t, img: sel.t === 'foto' ? sel.img : undefined, e: sel.t === 'emoji' ? sel.e : undefined, bg: sel.bg});
+    $('.avm-q').onclick = () => accion(null);
+  };
+})();
+</script>
+<script>
+// Cambiar la foto/avatar de un alumno desde el DT
+function avDtEditar(nombre) {
+  avAbrirEditor(nombre, () => {
+    if (typeof segSelected !== 'undefined' && segSelected === nombre) renderSegProfile(nombre);
+    renderSegList();
+    if (typeof fichaActual !== 'undefined' && fichaActual === nombre) { const f = document.getElementById('ficha-av'); if (f) f.innerHTML = avHtml(nombre, 56); }
+    if (document.getElementById('s-tv')?.classList.contains('on')) renderTvScreen();
+  });
+}
+</script>
 </body>
 </html>
