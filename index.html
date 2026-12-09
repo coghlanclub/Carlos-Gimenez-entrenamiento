@@ -1502,6 +1502,7 @@ async function entrar(nombre) {
   const dNombre = document.getElementById('d-nombre');
   if (dNombre) dNombre.textContent = nombre;
   avPintarHeader(nombre);
+  novedadFoto(nombre);
   const dFaseLabel = document.getElementById('d-fase-label');
   if (dFaseLabel) dFaseLabel.textContent = 'Cargando...';
   const dDiaBtns = document.getElementById('d-dia-btns');
@@ -2341,6 +2342,59 @@ function avPintarHeader(nombre) {
 function avEditarPropio() {
   if (alumnoActual) avAbrirEditor(alumnoActual, () => avPintarHeader(alumnoActual));
 }
+</script>
+<style>
+.nov{position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:9000;max-width:440px;margin:0 auto;background:#0F1C2E;border:1px solid rgba(20,190,121,.45);border-radius:18px;padding:14px 14px 12px;color:#F0F6FF;font-family:Inter,system-ui,sans-serif;box-shadow:0 14px 40px rgba(0,0,0,.5);display:flex;gap:12px;align-items:center;transform:translateY(140%);transition:transform .35s ease}
+.nov.on{transform:none}
+.nov-ico{flex-shrink:0}
+.nov-txt{flex:1;min-width:0}
+.nov-tag{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#14BE79}
+.nov-tit{font-weight:700;font-size:14px;margin-top:2px}
+.nov-sub{font-size:12px;color:#9FB2C8;margin-top:2px}
+.nov-btn{margin-top:8px;height:34px;padding:0 14px;border:none;border-radius:10px;font-weight:700;font-size:13px;color:#05261A;background:linear-gradient(180deg,#1BD38C,#12B472);cursor:pointer}
+.nov-x{align-self:flex-start;background:none;border:none;color:#7A8FA8;font-size:20px;line-height:1;cursor:pointer;padding:2px 4px}
+</style>
+<script>
+// Aviso de novedad: foto de perfil / tigre. Dura una semana, una vez por día,
+// y no aparece más cuando el alumno ya eligió su foto o tigre.
+(function() {
+  const HASTA = new Date('2026-12-17T00:00:00-03:00');
+  const CLAVE = 'novFoto_';
+  const leer = k => { try { return localStorage.getItem(k); } catch(e) { return null; } };
+  const guardar = (k, v) => { try { localStorage.setItem(k, v); } catch(e) {} };
+  const hoy = () => new Date().toLocaleDateString('es-AR');
+  let timer = null;
+  function cerrar() {
+    const el = document.getElementById('nov-foto');
+    if (!el) return;
+    clearTimeout(timer);
+    el.classList.remove('on');
+    setTimeout(() => el.remove(), 400);
+  }
+  window.novedadFoto = async function(nombre) {
+    if (!nombre || new Date() >= HASTA) return;
+    if (leer(CLAVE + nombre) === hoy()) return;
+    try { await avCargar(); } catch(e) { return; }
+    await new Promise(r => setTimeout(r, 1200));
+    if (nombre !== alumnoActual || avTiene(nombre)) return;
+    const guia = document.getElementById('guia-uso');
+    if ((guia && guia.classList.contains('on')) || document.querySelector('.avm-ov') || document.getElementById('nov-foto')) return;
+    guardar(CLAVE + nombre, hoy());
+    const el = document.createElement('div');
+    el.className = 'nov'; el.id = 'nov-foto'; el.setAttribute('role', 'status');
+    el.innerHTML = `<div class="nov-ico">${avHtmlData({t: 'marca', m: 'sonrisa', bg: '#14BE79'}, nombre, 54)}</div>
+      <div class="nov-txt"><div class="nov-tag">✨ Novedad en la app</div>
+      <div class="nov-tit">Poné tu foto o elegí tu tigre</div>
+      <div class="nov-sub">Así te reconocemos en el box y en la pantalla.</div>
+      <button type="button" class="nov-btn">Elegir ahora</button></div>
+      <button type="button" class="nov-x" aria-label="Cerrar">×</button>`;
+    document.body.appendChild(el);
+    el.querySelector('.nov-x').onclick = cerrar;
+    el.querySelector('.nov-btn').onclick = () => { cerrar(); avEditarPropio(); };
+    requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('on')));
+    timer = setTimeout(cerrar, 12000);
+  };
+})();
 </script>
 </body>
 </html>
